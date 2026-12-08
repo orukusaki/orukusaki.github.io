@@ -2,7 +2,7 @@
 name = "Home"
 path = "/"
 [[item]]
-name = "Products"
+name = "Quântica"
 path = "/products/quantica"
 [[item]]
 name = "Firmware Updates"
