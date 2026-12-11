@@ -1,13 +1,9 @@
 import { WebDFU, dfuCommands } from "dfu";
+import { createClient } from "@supabase/supabase-js";
 
-const STABLE_RELEASES = [
-    { version: "1.0.3-stable", url: "/firmware/1.0.3-stable.bin" },
-    { version: "1.0.2-stable", url: "/firmware/1.0.2-stable.bin" },
-    { version: "1.0.1-stable", url: "/firmware/1.0.1-stable.bin" },
-];
-
-const BETA_RELEASES = [
-];
+// Populated from the firmware_releases table in Supabase, newest first.
+let STABLE_RELEASES = [];
+let BETA_RELEASES = [];
 
 const ui = {
     connectBtn: document.getElementById("connectBtn"),
@@ -37,6 +33,48 @@ const state = {
     flashing: false,
 };
 
+function readSupabaseConfig() {
+    const dataset = document.getElementById("updaterSection").dataset;
+    const url = (dataset.supabaseUrl || "").trim();
+    const anonKey = (dataset.supabaseAnonKey || "").trim();
+    const bucket = (dataset.firmwareBucket || "").trim();
+
+    if (!url || !anonKey || !bucket) {
+        throw new Error("Supabase is not configured (see [extra.supabase] in zola.toml).");
+    }
+
+    return { url, anonKey, bucket };
+}
+
+async function loadReleases() {
+    const config = readSupabaseConfig();
+    const supabase = createClient(config.url, config.anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+
+    // RLS only returns published rows to the anon key; the filter is kept so the
+    // intent is explicit if the policy ever changes.
+    const { data, error } = await supabase
+        .from("firmware_releases")
+        .select("version, channel, storage_path")
+        .eq("published", true)
+        .order("released_at", { ascending: false });
+
+    if (error) {
+        throw new Error(`Could not load firmware list: ${error.message}`);
+    }
+
+    const toRelease = (row) => ({
+        version: row.version,
+        url: supabase.storage.from(config.bucket).getPublicUrl(row.storage_path).data.publicUrl,
+    });
+
+    return {
+        stable: data.filter((row) => row.channel === "stable").map(toRelease),
+        beta: data.filter((row) => row.channel === "beta").map(toRelease),
+    };
+}
+
 function log(message) {
     const stamp = new Date().toLocaleTimeString();
     ui.log.textContent += `[${stamp}] ${message}\n`;
@@ -56,8 +94,15 @@ function setProgress(ratio) {
     ui.progressBar.style.width = `${(clamped * 100).toFixed(1)}%`;
 }
 
-function setSelectOptions(select, releases) {
+function setSelectOptions(select, releases, emptyLabel) {
     select.innerHTML = "";
+    if (releases.length === 0) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = emptyLabel;
+        select.appendChild(option);
+        return;
+    }
     for (const release of releases) {
         const option = document.createElement("option");
         option.value = release.version;
@@ -87,14 +132,21 @@ function updateSelectedUrls() {
 function updateControls() {
     const sourceMode = getActiveSourceMode();
     const hasCustomFile = Boolean(ui.customFile.files && ui.customFile.files[0]);
-    const sourceReady = sourceMode !== "custom" || hasCustomFile;
+    let sourceReady;
+    if (sourceMode === "custom") {
+        sourceReady = hasCustomFile;
+    } else if (sourceMode === "beta") {
+        sourceReady = Boolean(ui.betaUrl.value);
+    } else {
+        sourceReady = Boolean(ui.stableUrl.value);
+    }
 
     ui.connectBtn.disabled = state.connected || state.flashing;
     ui.disconnectBtn.disabled = !state.connected || state.flashing;
     ui.flashBtn.disabled = !state.connected || state.flashing || !sourceReady;
 
-    ui.stableVersion.disabled = state.flashing;
-    ui.betaVersion.disabled = state.flashing;
+    ui.stableVersion.disabled = state.flashing || STABLE_RELEASES.length === 0;
+    ui.betaVersion.disabled = state.flashing || BETA_RELEASES.length === 0;
     ui.customFile.disabled = state.flashing;
 
     if (state.connected) {
@@ -394,14 +446,30 @@ function wireEvents() {
     ui.tabs.custom.addEventListener("shown.bs.tab", updateControls);
 }
 
-function init() {
-    setSelectOptions(ui.stableVersion, STABLE_RELEASES);
-    setSelectOptions(ui.betaVersion, BETA_RELEASES);
-
+function renderReleases(stableLabel, betaLabel = stableLabel) {
+    setSelectOptions(ui.stableVersion, STABLE_RELEASES, stableLabel);
+    setSelectOptions(ui.betaVersion, BETA_RELEASES, betaLabel);
     updateSelectedUrls();
     updateControls();
+}
+
+async function init() {
     setProgress(0);
-    log("Ready. Connect a device to begin.");
+    renderReleases("Loading...");
+    log("Loading firmware list...");
+
+    try {
+        const releases = await loadReleases();
+        STABLE_RELEASES = releases.stable;
+        BETA_RELEASES = releases.beta;
+        renderReleases("No stable releases available", "No beta releases available");
+        log(`Found ${STABLE_RELEASES.length} stable and ${BETA_RELEASES.length} beta release(s).`);
+        log("Ready. Connect a device to begin.");
+    } catch (err) {
+        renderReleases("Unavailable");
+        setStatus(`${err.message || err} You can still flash a custom file.`, "error");
+        log(`Firmware list failed: ${err.message || err}`);
+    }
 }
 
 wireEvents();

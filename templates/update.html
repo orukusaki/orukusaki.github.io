@@ -16,7 +16,10 @@
         </div>
     </section>
 
-<section class="p-2 p-lg-5 bg-light" id="updaterSection">
+<section class="p-2 p-lg-5 bg-light" id="updaterSection"
+    data-supabase-url="{{ config.extra.supabase.url }}"
+    data-supabase-anon-key="{{ config.extra.supabase.anon_key }}"
+    data-firmware-bucket="{{ config.extra.supabase.firmware_bucket }}">
     <div class="container px-0 px-lg-5">
 
         <div class="row gx-4 gx-lg-5">

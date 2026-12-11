@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "build:js": "esbuild src/js/updater.js --bundle --platform=browser --format=iife --target=es2020 --sourcemap --outfile=static/js/updater.js",
+    "build:js": "esbuild src/js/updater.js --bundle --platform=browser --format=iife --target=es2020 --minify --sourcemap --outfile=static/js/updater.js",
     "watch:js": "esbuild src/js/updater.js --bundle --platform=browser --format=iife --target=es2020 --sourcemap --outfile=static/js/updater.js --watch",
     "build:site": "npm run build:js && zola build",
     "serve": "npm run build:js && zola serve"
@@ -22,6 +22,7 @@
   },
   "homepage": "https://github.com/orukusaki/orukusaki.github.io#readme",
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "dfu": "^0.1.5",
     "esbuild": "^0.28.0"
   }

@@ -20,3 +20,10 @@ theme = "catppuccin-mocha"
 
 [extra]
 keywords = "This Machine, Quântica, eurorack, eurorack module, quantizer, sequencer, arpeggiator"
+
+# Supabase project used by the firmware updater. The anon key is public by design:
+# row level security limits it to reading published firmware releases.
+[extra.supabase]
+url = "https://utowlcpdksnlhwpywgpf.supabase.co"
+anon_key = "sb_publishable_cb9mslMboXmOChZGAa982g_3fKb4-PF"
+firmware_bucket = "firmware"

@@ -24,15 +24,19 @@ Static site for This Machine Ltd (Eurorack modules). Main product: **Quântica**
 ## Layout
 - `content/products/quantica.md` → `/products/quantica` (template `quantica.html`)
 - `content/update.md` → `/update` (template `update.html`, loads `js/updater.js`)
-- `static/firmware/*.bin`: firmware images served at `/firmware/...`
+- `static/firmware/*.bin`: legacy copies of firmware; the updater no longer reads them (kept until the Supabase bucket is verified)
+- `supabase/migrations/`: SQL for the `firmware_releases` table, RLS policy and `firmware` bucket (Supabase CLI layout, also pasteable into the SQL editor)
 - `static/media/Quântica-User-Manual.pdf`: user manual
 - `static/assets/img/quantica/`: product photos, screenshots, OG image
 
-## Firmware release workflow
-Release lists are hard-coded at the top of `src/js/updater.js` (`STABLE_RELEASES`, `BETA_RELEASES`, newest first; the first entry is the default selection).
-1. **New beta:** add `static/firmware/X.Y.Z-beta.bin` and an entry to `BETA_RELEASES`.
-2. **Promote to stable:** add `static/firmware/X.Y.Z-stable.bin`, add it to the top of `STABLE_RELEASES`, and remove the beta entry (the old beta `.bin` has sometimes been left in `static/firmware/`).
-3. Add a changelog entry at the top of the Changelog card in `templates/update.html`.
-4. `npm run build:js` and commit the source, the bundle, the `.map` and the `.bin` together.
+## Firmware releases (Supabase)
+The updater loads its version lists at page load from the Supabase table `firmware_releases` (published rows only, newest `released_at` first; the first is the default selection) and downloads `.bin` files from the public `firmware` storage bucket. Project URL, anon key and bucket name are in `[extra.supabase]` in `zola.toml`, passed to the JS as `data-*` attributes on `#updaterSection` in `templates/update.html`. The anon key is public by design; RLS allows it only to read published rows.
+
+Releasing needs no code change or JS rebuild:
+1. **New beta:** upload `X.Y.Z-beta.bin` to the `firmware` bucket, then insert a row (`version`, `channel = 'beta'`, `storage_path`).
+2. **Promote to stable:** upload `X.Y.Z-stable.bin`, insert a `stable` row, and set the beta row's `published` to false.
+3. Add a changelog entry at the top of the Changelog card in `templates/update.html` (still hard-coded) and push.
+
+If the list fails to load, the page shows an error and only the Custom tab works.
 
 USB DFU filter: vendorId `0x4D54`, productId `0x3451`. WebUSB works only in Chromium-based browsers.
