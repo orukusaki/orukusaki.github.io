@@ -32,10 +32,9 @@ Static site for This Machine Ltd (Eurorack modules). Main product: **Quântica**
 ## Firmware releases (Supabase)
 The updater loads its version lists at page load from the Supabase table `firmware_releases` (published rows only, newest `released_at` first; the first is the default selection) and downloads `.bin` files from the public `firmware` storage bucket. Project URL, anon key and bucket name are in `[extra.supabase]` in `zola.toml`, passed to the JS as `data-*` attributes on `#updaterSection` in `templates/update.html`. The anon key is public by design; RLS allows it only to read published rows.
 
-Releasing needs no code change or JS rebuild:
-1. **New beta:** upload `X.Y.Z-beta.bin` to the `firmware` bucket, then insert a row (`version`, `channel = 'beta'`, `storage_path`).
-2. **Promote to stable:** upload `X.Y.Z-stable.bin`, insert a `stable` row, and set the beta row's `published` to false.
-3. Add a changelog entry at the top of the Changelog card in `templates/update.html` (still hard-coded) and push.
+Releasing needs no code change or JS rebuild. Use `scripts/release-firmware.sh <file.bin> <X.Y.Z> <stable|beta>`: it uploads the file as `X.Y.Z-<channel>.bin`, inserts the table row and, for a stable release, unpublishes the matching beta row. It needs the Supabase CLI logged in and linked to the project in `zola.toml`, and it refuses versions that already exist. Then add a changelog entry at the top of the Changelog card in `templates/update.html` (still hard-coded) and push.
+
+Run Supabase CLI commands against the hosted project with `--remote`; without it, CLI v3 targets a local Docker stack.
 
 If the list fails to load, the page shows an error and only the Custom tab works.
 
