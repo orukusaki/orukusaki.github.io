@@ -24,7 +24,7 @@ Static site for This Machine Ltd (Eurorack modules). Main product: **Quântica**
 ## Layout
 - `content/products/quantica.md` → `/products/quantica` (template `quantica.html`)
 - `content/update.md` → `/update` (template `update.html`, loads `js/updater.js`)
-- `supabase/migrations/`: SQL for the `firmware_releases` table, RLS policy and `firmware` bucket (Supabase CLI layout, also pasteable into the SQL editor)
+- `supabase/migrations/`: SQL for the `firmware_releases` and `site_events` tables, their access rules and the `firmware` bucket (Supabase CLI layout, also pasteable into the SQL editor)
 - `static/media/Quântica-User-Manual.pdf`: user manual
 - `static/assets/img/quantica/`: product photos, screenshots, OG image
 
@@ -36,5 +36,10 @@ Releasing needs no code change or JS rebuild. Use `scripts/release-firmware.sh <
 Run Supabase CLI commands against the hosted project with `--remote`; without it, CLI v3 targets a local Docker stack.
 
 If the list fails to load, the page shows an error and only the Custom tab works.
+
+## Event log (Supabase)
+`public.site_events` is a write-only event log. The site's anon key can insert rows (`event_type`, `firmware_filename`, `device_id` only) but cannot read, update or delete them; read them in the dashboard or with `npx supabase db query --remote --read-only`. A trigger sets `occurred_at` and `ip` (first `X-Forwarded-For` entry) server-side. Allowed `event_type` values are in a check constraint, so a new event type needs a migration.
+- `firmware_flash`: sent by `recordFirmwareFlash()` in `src/js/updater.js` after a successful flash. Fire-and-forget; failures are deliberately ignored. Inserts must not request the row back (no `.select()`), because anon has no SELECT.
+- `device_id` is reserved for the 64-bit device ID as 16 hex characters (lowercased by the trigger). Not collected yet: pass it as the second argument to `recordFirmwareFlash()`.
 
 USB DFU filter: vendorId `0x4D54`, productId `0x3451`. WebUSB works only in Chromium-based browsers.

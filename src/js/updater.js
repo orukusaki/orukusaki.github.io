@@ -46,11 +46,43 @@ function readSupabaseConfig() {
     return { url, anonKey, bucket };
 }
 
+let supabaseClient = null;
+
+function getSupabase() {
+    if (!supabaseClient) {
+        const config = readSupabaseConfig();
+        supabaseClient = {
+            config,
+            client: createClient(config.url, config.anonKey, {
+                auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+            }),
+        };
+    }
+    return supabaseClient;
+}
+
+// Records an event in public.site_events. Never throws, never logs: event logging
+// must not affect the updater. The database sets the timestamp and IP itself.
+// The anon key can insert but not read, so the insert must not return the row.
+function recordFirmwareFlash(firmwareFilename, deviceId = null) {
+    try {
+        const { client } = getSupabase();
+        client
+            .from("site_events")
+            .insert({
+                event_type: "firmware_flash",
+                firmware_filename: String(firmwareFilename || "unknown").slice(0, 255),
+                // 16 hex characters when collected; not read from the device yet.
+                device_id: deviceId,
+            })
+            .then(() => {}, () => {});
+    } catch {
+        // Ignore: missing config or client errors must not reach the user.
+    }
+}
+
 async function loadReleases() {
-    const config = readSupabaseConfig();
-    const supabase = createClient(config.url, config.anonKey, {
-        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    });
+    const { config, client: supabase } = getSupabase();
 
     // RLS only returns published rows to the anon key; the filter is kept so the
     // intent is explicit if the policy ever changes.
@@ -162,7 +194,15 @@ function ensureWebUSBSupported() {
     }
 }
 
-async function fetchFirmwareFromUrl(url, nameHint) {
+function fileNameFromUrl(url) {
+    try {
+        return decodeURIComponent(new URL(url, window.location.href).pathname.split("/").pop()) || "firmware.bin";
+    } catch {
+        return "firmware.bin";
+    }
+}
+
+async function fetchFirmwareFromUrl(url) {
     if (!url) {
         throw new Error("Firmware URL is empty.");
     }
@@ -181,7 +221,7 @@ async function fetchFirmwareFromUrl(url, nameHint) {
     }
 
     return {
-        name: `${nameHint}.bin`,
+        name: fileNameFromUrl(url),
         bytes: new Uint8Array(buffer),
     };
 }
@@ -190,11 +230,11 @@ async function readFirmwareBinary() {
     const sourceMode = getActiveSourceMode();
 
     if (sourceMode === "stable") {
-        return fetchFirmwareFromUrl(ui.stableUrl.value.trim(), `stable-${ui.stableVersion.value || "firmware"}`);
+        return fetchFirmwareFromUrl(ui.stableUrl.value.trim());
     }
 
     if (sourceMode === "beta") {
-        return fetchFirmwareFromUrl(ui.betaUrl.value.trim(), `beta-${ui.betaVersion.value || "firmware"}`);
+        return fetchFirmwareFromUrl(ui.betaUrl.value.trim());
     }
 
     const file = ui.customFile.files && ui.customFile.files[0];
@@ -382,6 +422,7 @@ async function flashFirmware() {
         );
 
         await runWriteProcess(writeProcess, firmware.bytes.length);
+        recordFirmwareFlash(firmware.name);
 
         setProgress(1);
         await disconnectDevice();
