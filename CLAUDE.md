@@ -24,7 +24,6 @@ Static site for This Machine Ltd (Eurorack modules). Main product: **Quântica**
 ## Layout
 - `content/products/quantica.md` → `/products/quantica` (template `quantica.html`)
 - `content/update.md` → `/update` (template `update.html`, loads `js/updater.js`)
-- `static/firmware/*.bin`: legacy copies of firmware; the updater no longer reads them (kept until the Supabase bucket is verified)
 - `supabase/migrations/`: SQL for the `firmware_releases` table, RLS policy and `firmware` bucket (Supabase CLI layout, also pasteable into the SQL editor)
 - `static/media/Quântica-User-Manual.pdf`: user manual
 - `static/assets/img/quantica/`: product photos, screenshots, OG image
